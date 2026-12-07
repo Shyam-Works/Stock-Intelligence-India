@@ -131,6 +131,19 @@ class BackendTests(unittest.TestCase):
         s = fundamentals.insider_summary({'data': rows}, '2026-11-24')
         self.assertEqual((s['purchase_records'], s['sale_records']), (1, 1)); self.assertEqual(s['purchase_value_estimate'], 250000)
 
+    def test_insider_retry_and_shape(self):
+        row = {'acqName': 'Promoter A', 'tdpTransactionType': 'Buy', 'acqfromDt': '10-Nov-2026', 'intimDt': '12-Nov-2026', 'secAcq': '100', 'secVal': '250000'}
+        class Fake:
+            calls = []
+            def get(self, path, params=None):
+                self.calls.append(params)
+                return {'data': []} if 'from_date' in params else {'data': [row], 'acqNameList': []}
+        fake = Fake()
+        with patch.object(fundamentals, 'nse', return_value=fake):
+            out = fundamentals.insider_trades('ABC', '2026-11-24')
+        self.assertEqual(len(fake.calls), 2); self.assertEqual(out['purchase_records'], 1)
+        self.assertEqual(out['response_shape'][0], 'dict:data')
+
     def test_buildup(self):
         self.assertEqual(options.buildup(2, 100), 'LONG_BUILDUP')
         self.assertEqual(options.buildup(2, -100), 'SHORT_COVERING')

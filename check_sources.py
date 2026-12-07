@@ -34,6 +34,7 @@ def main():
     print('Optional (NSE website API, often blocked from cloud servers)')
     check('FII/DII flows', lambda: str(india.nse().get('/api/fiidiiTradeReact'))[:80], False)
     check('Corporate announcements', lambda: f"{len(india.nse().get('/api/corporate-announcements', {'index': 'equities', 'symbol': 'RELIANCE'}))} rows", False)
+    check('Insider trades (SEBI PIT) response shape', lambda: (lambda p: f"{type(p).__name__}: {list(p)[:8] if isinstance(p, dict) else len(p)} | sample {str((p.get('data') if isinstance(p, dict) else p)[:1])[:300]}")(india.nse().get('/api/corporates-pit', {'index': 'equities', 'symbol': 'RELIANCE'})), False)
     check('Google News India', lambda: f"{len(google_news('Nifty')[0])} headlines", False)
     print('\nResult:', 'READY' if ok else 'NOT READY. A required source failed; check internet access or Yahoo rate limits.')
     return 0 if ok else 1

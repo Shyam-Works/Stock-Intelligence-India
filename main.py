@@ -132,7 +132,8 @@ def validate(stage, warnings):
         if excluded:
             warn(f'Historical market data coverage {len(ready)}/{requested} ({coverage:.2%}); {len(excluded)} symbols excluded')
         if q.get('internal_gap_counts'):
-            warn(f"{len(q['internal_gap_counts'])} symbols have missing internal trading sessions")
+            big = sum(v >= 3 for v in q['internal_gap_counts'].values())
+            warn(f"{len(q['internal_gap_counts'])} symbols miss internal Yahoo sessions ({big} with 3+, blocked from swing)")
         if q.get('insufficient_history'):
             warn(f"{len(q['insufficient_history'])} symbols have fewer than 200 daily bars")
         return

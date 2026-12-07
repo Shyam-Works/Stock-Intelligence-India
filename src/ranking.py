@@ -286,7 +286,10 @@ def run_ranking_engine():
         prior_check=(c.get(s,{}).get('price_verification') or {}).get('previous_close_check',{})
         if prior_check.get('status')=='PRICE_MISMATCH': blockers.append('Previous-session independent close mismatch; investigate corporate actions or data')
         if not fs or not fs.get('metric_count'): blockers.append('Financial metrics not researched or unavailable')
-        if quality.get('internal_gap_counts',{}).get(s,0): blockers.append('Historical sessions missing; technical windows may be distorted')
+        gaps=quality.get('internal_gap_counts',{}).get(s,0)
+        # One or two missing Yahoo days barely move 20/50/200-day windows; more can distort them.
+        if gaps>=3: blockers.append(f'{gaps} historical sessions missing; technical windows may be distorted')
+        elif gaps: risks.append(f'{gaps} historical session(s) missing in Yahoo data; verify chart on NSE')
         if change is None: blockers.append('Daily context unavailable')
         rsi = num(p.get('rsi'))
         if rsi is not None and rsi >= 75: blockers.append('Historical RSI elevated')
@@ -301,8 +304,10 @@ def run_ranking_engine():
             queues['unusual_activity'].append(row)
         if adequate and lt >= 45 and verified in ('SOURCE_AGREEMENT','UNAVAILABLE','PENDING_CURRENT_SESSION') and prior_check.get('status')!='PRICE_MISMATCH':
             queues['long_term'].append(row)
-    for key,score in [('swing','swing_score'),('watchlist','swing_score'),('unusual_activity','anomaly_score'),('long_term','long_term_score')]:
+    for key,score in [('swing','swing_score'),('unusual_activity','anomaly_score'),('long_term','long_term_score')]:
         queues[key].sort(key=lambda r:(-r[score],r['symbol']))
+    # Researched candidates first; unresearched setups follow and are labelled by their blockers.
+    queues['watchlist'].sort(key=lambda r:(not r['fundamentals_available'],-r['swing_score'],r['symbol']))
     inst_path=DATA/'institutional_intelligence.json'
     inst=read('institutional_intelligence.json') if inst_path.exists() else {}
     coverage = {'universe_count':len(u),'ranked_count':len(all_rows),'enriched_count':len(f),'price_verified_count':sum(r['price_verification']=='SOURCE_AGREEMENT' for r in all_rows),'additional_universe_complete':universe.get('additional_coverage_complete'), 'pending_universe_profiles':universe.get('pending_profile_checks'), 'anomaly_scan_at':str(scan_time), 'window_start':rolling['window_start'], 'window_end':rolling['window_end'], 'intraday_coverage':rolling['coverage'], 'recent_bar_count':sum(bool(r.get('primary')) for r in rolling['stocks'] if r['symbol']!=BENCHMARK),'last_observed_count':sum(bool(r.get('last_observed')) for r in rolling['stocks'] if r['symbol']!=BENCHMARK),'previous_close_verified_count':sum((x.get('price_verification') or {}).get('previous_close_check',{}).get('status')=='SOURCE_AGREEMENT' for x in c.values()),'current_daily_pending_count':sum(r['price_verification']=='PENDING_CURRENT_SESSION' for r in all_rows),'options_cutoff':options.get('historical_data_cutoff'),'institutional_deals_status':inst.get('status','NOT_RUN')}
