@@ -1,6 +1,6 @@
 # Stock Intelligence website
 
-This is a static responsive frontend and one Vercel Node.js server-side function. It uses the already deployed `public.scan_runs` schema, private `stock-intelligence` Storage bucket and `.github/workflows/stock-intelligence.yml`. The Python scanner stays unchanged. No npm dependencies or OpenAI API credentials are required. Apply `web/sql/login_protection.sql` in Supabase before deploying.
+This is a static responsive frontend and one Vercel Node.js server-side function. It uses the already deployed `public.scan_runs` schema, private `stock-intelligence` Storage bucket and `.github/workflows/stock-intelligence.yml`. The Python scanner stays unchanged. No npm dependencies or OpenAI API credentials are required. In a new Supabase project, run `web/sql/schema.sql` and then `web/sql/login_protection.sql` in the SQL Editor before deploying.
 
 ## Installation and deployment
 
