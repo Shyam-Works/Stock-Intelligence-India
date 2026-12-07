@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 
-BENCHMARK = "SPY"
+from .india import BENCHMARK  # NIFTY 50 ETF (NIFTYBEES)
 
 # --------------------------------------------------
 # Mathematical helper functions
@@ -453,7 +453,7 @@ def calculate_indicators(stock):
 
 
 # --------------------------------------------------
-# Relative strength against the SPY benchmark
+# Relative strength against the NIFTY 50 benchmark
 # --------------------------------------------------
 
 def add_relative_strength(df):
@@ -465,7 +465,7 @@ def add_relative_strength(df):
     )
 
     if benchmark.empty:
-        raise RuntimeError("SPY benchmark is missing")
+        raise RuntimeError(f"{BENCHMARK} benchmark is missing")
 
     df = df.merge(
         benchmark,

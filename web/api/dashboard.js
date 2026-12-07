@@ -1,5 +1,5 @@
 const crypto = require('node:crypto');
-const OWNER = 'Shyam-Works', REPO = 'stock-intelligence', WORKFLOW = 'stock-intelligence.yml';
+const OWNER = process.env.GITHUB_OWNER || 'Shyam-Works', REPO = process.env.GITHUB_REPO || 'stock-intelligence-india', WORKFLOW = 'stock-intelligence.yml';
 const TERMINAL = new Set(['COMPLETED','COMPLETED_WITH_WARNINGS']);
 const FIELDS = 'run_id,status,progress_percent,active_stage,total_stages,completed_stages,started_at,finished_at,updated_at,window_start,window_end,market_session,elapsed_seconds,universe_count,swing_count,unusual_activity_count,long_term_count,watchlist_count,prompt_characters,prompt_path,stages,warnings';
 const COOKIE = 'si_session';

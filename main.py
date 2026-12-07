@@ -1,4 +1,4 @@
-"""Run the Stock Intelligence pipeline from the project root (Python 3.10+)."""
+"""Run the Stock Intelligence India pipeline from the project root (Python 3.10+). No API keys needed."""
 import argparse
 import json
 import os
@@ -120,7 +120,7 @@ def validate(stage, warnings):
         requested = q.get('requested_symbols', 0)
         ready = set(q.get('ready_symbols', []))
         excluded = set(q.get('missing_symbols', [])) | set(q.get('stale_symbols', [])) | set(q.get('insufficient_history', []))
-        if not requested or 'SPY' not in ready or ready & excluded or len(ready) + len(excluded) != requested:
+        if not requested or q.get('benchmark', 'NIFTYBEES') not in ready or ready & excluded or len(ready) + len(excluded) != requested:
             raise RuntimeError('Inconsistent historical market data quality report')
         coverage = len(ready) / requested
         if coverage < threshold:
@@ -151,7 +151,8 @@ def validate(stage, warnings):
         obj = get('market_anomalies.json')
         coverage = obj.get('summary', {}).get('feed_coverage', {})
         if not coverage or not any(x.get('received', 0) for x in coverage.values()):
-            raise RuntimeError('No anomaly feed snapshots received')
+            warn('No Yahoo 15-minute bars received; latest-price observations unavailable')
+        if obj.get('summary', {}).get('nse_eod_error'): warn('NSE bhavcopy (delivery %) unavailable: ' + str(obj['summary']['nse_eod_error'])[:160])
         if obj.get('summary',{}).get('calendar_status') != 'AVAILABLE': warn('Exchange calendar unavailable; session labels provisional')
         for name, item in coverage.items():
             if item.get('failed_batches') or item.get('received', 0) < item.get('requested', 0):
@@ -161,11 +162,11 @@ def validate(stage, warnings):
         if obj.get('window_end') != os.environ.get('SI_SCAN_AS_OF'):
             raise RuntimeError('Intraday scan window mismatch')
         if not any(v.get('complete',0) for v in obj.get('coverage',{}).values()):
-            raise RuntimeError('All intraday feeds failed; no current scan can be published')
+            warn('Yahoo 15-minute bars unavailable; swing queue will be empty (long-term research still runs)')
         for feed,v in obj['coverage'].items():
             if v.get('complete',0) < v.get('requested',0): warn(f'{feed} intraday coverage incomplete: {v.get("complete",0)}/{v.get("requested",0)}')
         if obj.get('calendar_status') != 'AVAILABLE': warn('Intraday exchange calendar unavailable')
-        if not any(r.get('primary') for r in obj.get('stocks',[]) if r['symbol'] != 'SPY'): warn('No recent usable intraday bars; current swing queue may be empty')
+        if not any(r.get('primary') for r in obj.get('stocks',[]) if r['symbol'] != obj.get('benchmark')): warn('No recent intraday bars (market closed or data delayed); current swing queue may be empty')
     elif stage in ('options', 'intelligence', 'fundamentals'):
         files = {'options':'options_intelligence.json', 'intelligence':'company_intelligence.json', 'fundamentals':'fundamental_intelligence.json'}
         obj = get(files[stage])
@@ -176,9 +177,10 @@ def validate(stage, warnings):
             raise RuntimeError(f'{stage}: incomplete or mismatched research dataset')
         if stage == 'options':
             errors = sum(r.get('status') == 'ERROR' for r in rows)
-            incomplete = sum(any(not c.get('pagination_complete', False) for c in r.get('coverage', {}).values()) for r in rows)
-            if errors or incomplete:
-                warn(f'Options: {errors} company errors, {incomplete} companies with truncated pagination')
+            if errors:
+                warn(f'F&O: {errors} candidates could not be analyzed')
+            if obj.get('fo_errors'):
+                warn('F&O bhavcopy missing for: ' + ', '.join(sorted(obj['fo_errors'])))
         elif stage == 'intelligence':
             statuses=[r.get('price_verification',{}).get('status') for r in rows]
             if 'PENDING_CURRENT_SESSION' in statuses: warn(f"Current-session independent prices pending for {statuses.count('PENDING_CURRENT_SESSION')} candidates; live quotes not independently verified")
@@ -200,8 +202,8 @@ def validate(stage, warnings):
         if obj.get('fresh_profile_count',0)<obj.get('universe_eligible',0): warn('Independent fundamental screening coverage incomplete')
     elif stage == 'institutional':
         obj=get('institutional_intelligence.json')
-        if obj.get('status')!='SAMPLED_AVAILABLE': warn('Sampled 13F data '+str(obj.get('status')))
-        if not obj.get('ticker_matches'): warn('No verified CUSIP mappings; 13F changes not attributed to stocks')
+        if obj.get('status')!='SAMPLED_AVAILABLE': warn('NSE bulk/block deals '+str(obj.get('status')))
+        if (obj.get('fii_dii') or {}).get('status')!='AVAILABLE': warn('FII/DII flows unavailable (NSE website API)')
     elif stage == 'prompt_generator':
         if not LATEST.read_text(encoding='utf-8').strip():
             raise RuntimeError('Generated prompt is empty')
@@ -215,10 +217,10 @@ def run():
     args = parser.parse_args()
     from dotenv import load_dotenv
     load_dotenv(ROOT / '.env')
-    required=('ALPACA_API_KEY','ALPACA_SECRET_KEY','FINNHUB_API_KEY','MASSIVE_API_KEY','SEC_USER_AGENT')
-    missing=[k for k in required if not os.getenv(k)]
-    if missing:
-        print('Missing required environment variables: '+', '.join(missing),file=sys.stderr)
+    try:
+        import yfinance  # noqa: F401
+    except ImportError:
+        print('Missing dependency: python -m pip install -r requirements.txt', file=sys.stderr)
         return 1
     DATA.mkdir(exist_ok=True)
     REPORTS.mkdir(exist_ok=True)
@@ -285,7 +287,7 @@ def run():
             write_status(state)
         finally:
             LOCK.unlink(missing_ok=True)
-    print('\n' + '='*65 + '\nSTOCK INTELLIGENCE - FULL SCAN SUMMARY\n' + '='*65)
+    print('\n' + '='*65 + '\nSTOCK INTELLIGENCE INDIA - FULL SCAN SUMMARY\n' + '='*65)
     print('Status:', state['status'])
     print('Research window UTC:', state['window_start'], 'to', state['window_end'])
     print('Completed stages:', len(state['stages']))

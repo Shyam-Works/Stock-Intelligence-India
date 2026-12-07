@@ -5,6 +5,7 @@ import pandas as pd
 
 from pathlib import Path
 from datetime import datetime, timezone
+from .india import BENCHMARK
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -683,7 +684,7 @@ def run_pattern_engine():
 
     history = history[
         (history["date"] <= market_date)
-        & (history["symbol"] != "SPY")
+        & (history["symbol"] != BENCHMARK)
     ].copy()
 
     groups = list(history.groupby("symbol"))

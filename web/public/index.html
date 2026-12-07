@@ -1,9 +1,99 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Stock Intelligence</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head><body>
-<header><div><div class="eyebrow">PERSONAL EQUITY RESEARCH / US MARKETS</div><h1>Stock Intelligence<span>.</span></h1></div><button id="logout" class="subtle" hidden>Sign out</button></header>
-<main><section id="login" class="panel login" hidden><h2>Private dashboard</h2><p>Enter your dashboard password to access research and trigger scans.</p><form id="loginForm"><label for="password">Dashboard password</label><input type="password" id="password" autocomplete="current-password" required><button type="submit">Sign in</button></form><p id="loginError" role="alert"></p></section>
-<p id="notice" role="status">Connecting to your research workspace…</p>
-<div id="dashboard" hidden><section class="hero panel"><div class="heroTop"><div><div class="eyebrow">CLOUD SCANNER</div><h2 id="status">Loading</h2></div><strong id="percent" class="percent">—</strong></div><progress id="progress" value="0" max="100"></progress><p id="stage" class="muted"></p><p id="window" class="muted"></p><div class="actions"><button id="scan" disabled>Run intelligence scan</button><button id="refresh" class="subtle" disabled>Refresh universe + scan</button></div><details><summary>Execution stages and warnings</summary><ol id="stages"></ol><ul id="warnings"></ul></details><a id="workflow" target="_blank" rel="noopener noreferrer" href="https://github.com/Shyam-Works/stock-intelligence/actions">View GitHub Actions ↗</a></section>
-<section><div class="sectionHead"><h2>Latest completed research</h2><span id="resultDate" class="muted"></span></div><div class="metrics" id="metrics"></div><div class="panel"><div class="sectionHead"><div><h3>ChatGPT research prompt</h3><p class="muted" id="promptMeta"></p></div><button id="copy" disabled>Copy prompt</button></div><button class="subtle" id="preview" disabled>View prompt</button><textarea id="promptText" readonly hidden aria-label="Generated research prompt"></textarea></div></section>
-<section><div class="sectionHead"><h2>Research rankings</h2><span class="muted">Experimental scores, not buy signals</span></div><div id="rankings" class="rankings"></div></section>
-<section class="panel"><h2>Scan history</h2><p class="muted">Most recent 20 executions. Select a completed scan to retrieve its prompt.</p><div class="tableWrap"><table><thead><tr><th>Started (ET)</th><th>Status</th><th>Stocks</th><th>Prompt</th></tr></thead><tbody id="history"></tbody></table></div></section>
-<section class="panel"><h2>Performance tracking</h2><p class="muted">The Python engine preserves its forward-performance ledger in private cloud state. This initial dashboard does not yet expose ledger analytics. No backtest or research score establishes future returns.</p></section></div></main><footer>Research only · Delayed or sampled data · No orders are executed</footer></body></html>
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Stock Intelligence India</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div>
+    <div class="eyebrow">PERSONAL EQUITY RESEARCH · NSE INDIA</div>
+    <h1>Stock Intelligence <span>India</span></h1>
+  </div>
+  <button id="logout" class="subtle" hidden>Sign out</button>
+</header>
+
+<main>
+  <section id="login" class="panel login" hidden>
+    <h2>Private dashboard</h2>
+    <p class="muted">Enter your dashboard password to see research and start scans.</p>
+    <form id="loginForm">
+      <label for="password">Dashboard password</label>
+      <input type="password" id="password" autocomplete="current-password" required>
+      <button type="submit">Sign in</button>
+    </form>
+    <p id="loginError" role="alert"></p>
+  </section>
+
+  <p id="notice" role="status">Connecting to your research workspace…</p>
+
+  <div id="dashboard" hidden>
+    <section class="panel guide">
+      <h2>How to use this</h2>
+      <ol class="steps">
+        <li><b>Run a scan.</b> It checks about 500 NSE stocks (NIFTY 500) for price, volume, delivery, F&amp;O, news and fundamentals. Best run after <b>4:00 PM IST</b> on a trading day, once NSE has published its end-of-day files.</li>
+        <li><b>Copy the research prompt</b> when the scan finishes (usually 10–20 minutes).</li>
+        <li><b>Paste it into ChatGPT with web search turned on.</b> It verifies live prices, news and filings, then says which ideas, if any, are worth buying, or tells you to wait.</li>
+      </ol>
+      <p class="muted small">The scanner finds leads; it does not predict prices. Always check the live NSE price and your own risk before placing any order.</p>
+    </section>
+
+    <section class="hero panel">
+      <div class="heroTop">
+        <div><div class="eyebrow">CLOUD SCANNER</div><h2 id="status">Loading</h2></div>
+        <strong id="percent" class="percent">—</strong>
+      </div>
+      <progress id="progress" value="0" max="100"></progress>
+      <p id="stage" class="muted"></p>
+      <p id="window" class="muted"></p>
+      <div class="actions">
+        <button id="scan" disabled>Run scan</button>
+        <button id="refresh" class="subtle" disabled title="Also re-downloads the NIFTY 500 list and F&amp;O stock list. Needed about once a week.">Refresh stock list + scan</button>
+      </div>
+      <details><summary>Stages and warnings <span id="warnCount" class="tag"></span></summary><ol id="stages"></ol><ul id="warnings"></ul></details>
+      <a id="workflow" target="_blank" rel="noopener noreferrer" href="https://github.com/Shyam-Works/stock-intelligence-india/actions">View GitHub Actions ↗</a>
+    </section>
+
+    <section>
+      <div class="sectionHead"><h2>Latest completed research</h2><span id="resultDate" class="muted"></span></div>
+      <div class="metrics" id="metrics"></div>
+      <div class="panel promptPanel">
+        <div class="sectionHead">
+          <div><h3>ChatGPT research prompt</h3><p class="muted" id="promptMeta"></p></div>
+          <div class="actions tight"><button id="copy" disabled>Copy prompt</button><button class="subtle" id="preview" disabled>View</button></div>
+        </div>
+        <textarea id="promptText" readonly hidden aria-label="Generated research prompt"></textarea>
+      </div>
+    </section>
+
+    <section>
+      <div class="sectionHead"><h2>Research lists</h2><span class="muted">Scores rank what to research first. They are not buy signals or probabilities.</span></div>
+      <div id="rankings" class="rankings"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Reading the evidence</h2>
+      <dl class="glossary">
+        <dt>Delivery %</dt><dd>Share of the day's traded shares that buyers took into their demat accounts. A high value on an up-day suggests buying to hold, not just intraday trading.</dd>
+        <dt>Long build-up</dt><dd>The futures price and open interest both rose: new positions were added while the price went up. Short covering is the opposite case: the price rose while open interest fell.</dd>
+        <dt>PCR (put-call ratio)</dt><dd>Put open interest divided by call open interest. It is a sentiment context number, not a timing signal.</dd>
+        <dt>Call / put OI wall</dt><dd>The strikes with the most open call or put contracts. Traders often read them as resistance or support.</dd>
+        <dt>Price check</dt><dd>Compares Yahoo Finance with the official NSE bhavcopy close. "Agreement" means yesterday's data is consistent, not that today's live price is verified.</dd>
+      </dl>
+    </section>
+
+    <section class="panel">
+      <h2>Scan history</h2>
+      <p class="muted">Latest 20 runs. Open a completed run to read its prompt.</p>
+      <div class="tableWrap"><table><thead><tr><th>Started (IST)</th><th>Status</th><th>Stocks</th><th>Prompt</th></tr></thead><tbody id="history"></tbody></table></div>
+    </section>
+  </div>
+</main>
+<footer>Research only · Yahoo Finance data can be delayed · NSE end-of-day files · No orders are placed · Not investment advice</footer>
+</body>
+</html>

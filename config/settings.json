@@ -1,25 +1,30 @@
 {
+  "market": {
+    "exchange": "NSE",
+    "benchmark": "NIFTYBEES",
+    "benchmark_label": "NIFTY 50 (NIFTYBEES ETF)",
+    "currency": "INR",
+    "nse_holidays": []
+  },
   "universe": {
-    "include_sp500": true,
-    "minimum_market_cap": 10000000000,
-    "minimum_price": 5,
-    "minimum_daily_dollar_volume": 10000000,
+    "index_file": "ind_nifty500list.csv",
+    "index_label": "NIFTY 500",
+    "minimum_price": 20,
+    "minimum_daily_turnover_inr": 50000000,
     "refresh_days": 7,
-    "profile_requests_per_run": 100,
-    "unavailable_retry_days": 14,
     "incomplete_refresh_hours": 24
   },
   "market_data": {
     "historical_days": 400,
-    "primary_feed": "sip",
-    "snapshot_feed": "delayed_sip",
-    "live_feed": "iex",
-    "overnight_feed": "overnight"
+    "minimum_ready_coverage": 0.9,
+    "individual_retry_budget": 25,
+    "intraday_delay_minutes": 15,
+    "intraday_period": "5d"
   },
   "scanner": {
-    "overnight_gap_percent": 3,
     "daily_price_change_percent": 5,
     "relative_volume_threshold": 2,
+    "high_delivery_percent": 60,
     "moving_average_periods": [
       20,
       50,
@@ -31,14 +36,16 @@
     "fundamental_profile_budget": 40,
     "fundamental_cache_days": 14
   },
+  "inr_thresholds": {
+    "turnover_30m": 2500000,
+    "turnover_60m": 5000000,
+    "turnover_window": 10000000,
+    "volume_acceleration_60m": 5000000,
+    "options_turnover_unusual": 50000000
+  },
   "institutional": {
-    "manager_ciks": [
-      "1067983",
-      "1037389",
-      "1350694"
-    ],
-    "cusip_to_symbol": {},
-    "enabled": true
+    "enabled": true,
+    "deal_value_floor_inr": 10000000
   },
   "backtesting": {
     "enabled": true,
@@ -49,6 +56,6 @@
       90
     ],
     "maximum_symbols": 100,
-    "transaction_cost_bps": 20
+    "transaction_cost_bps": 30
   }
 }

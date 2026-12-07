@@ -28,15 +28,15 @@ class QualityIntegrationTests(unittest.TestCase):
 
         q = {
             'status': 'AVAILABLE',
-            'feed': 'sip',
+            'feed': 'yahoo',
             'age_minutes': 30,
             'latest_price': 102,
             'latest_bar_end': t,
-            'latest_session': 'AFTER_HOURS',
+            'latest_session': 'REGULAR',
             'momentum_30m_pct': .7,
             'momentum_60m_pct': 1.2,
-            'dollar_volume_30m_estimate': 200000,
-            'dollar_volume_60m_estimate': 400000,
+            'dollar_volume_30m_estimate': 3000000,
+            'dollar_volume_60m_estimate': 6000000,
             'rs_60m_pp': .5,
             'rolling_24h_pct': 5.1,
             'window_dollar_volume_estimate': 10000000,
@@ -51,13 +51,7 @@ class QualityIntegrationTests(unittest.TestCase):
             'primary': q,
             'last_observed': q,
             'feeds': {
-                'sip': q,
-                'boats': {
-                    'status': 'NO_BARS_IN_WINDOW'
-                },
-                'iex': {
-                    'status': 'NO_BARS_IN_WINDOW'
-                }
+                'yahoo': q
             }
         }
 
@@ -93,15 +87,15 @@ class QualityIntegrationTests(unittest.TestCase):
         o = {
             'symbol': 'X',
             'status': 'COMPLETED',
-            'large_transactions': [
-                {
-                    'premium': 600000,
-                    'timestamp': (
-                        END - pd.Timedelta(hours=2)
-                    ).isoformat(),
-                    'type': 'call'
-                }
-            ]
+            'futures': {'contract': 'X FUT 2026-12-29', 'price_change_pct': 1.2, 'oi_change_pct': 6.5,
+                        'buildup': 'LONG_BUILDUP', 'meaning': 'Price up with rising open interest'},
+            'pcr_oi': 0.8,
+            'max_call_oi_strike': {'strike': 110, 'open_interest': 5000},
+            'max_put_oi_strike': {'strike': 95, 'open_interest': 4000},
+            'unusual_volume_count': 1,
+            'unusual_turnover_inr': 300000000,
+            'unusual_volume_contracts': [{'contract': 'X 2026-12-29 110 CE', 'volume': 2000,
+                                          'relative_volume': 12, 'turnover_inr': 300000000}]
         }
 
         meta = {
@@ -128,7 +122,7 @@ class QualityIntegrationTests(unittest.TestCase):
                 'latest_completed_session': date,
                 'requested_symbols': 2,
                 'received_symbols': 2,
-                'ready_symbols': ['X', 'SPY'],
+                'ready_symbols': ['X', 'NIFTYBEES'],
                 'ready_symbol_count': 2,
                 'missing_symbols': [],
                 'insufficient_history': [],
@@ -162,6 +156,7 @@ class QualityIntegrationTests(unittest.TestCase):
                 'all_observations': {
                     'X': {}
                 },
+                'nse_eod': {'X': {'date': date, 'close': 101, 'delivery_pct': 64.5, 'turnover_inr': 900000000}},
                 'stocks': []
             },
 
@@ -175,7 +170,7 @@ class QualityIntegrationTests(unittest.TestCase):
                 **meta,
                 **window,
                 'historical_data_cutoff': (
-                    END - pd.Timedelta(minutes=20)
+                    END - pd.Timedelta(hours=1)
                 ).isoformat(),
                 'stocks': [o]
             },
@@ -201,14 +196,11 @@ class QualityIntegrationTests(unittest.TestCase):
 
             'institutional_intelligence.json': {
                 'status': 'SAMPLED_AVAILABLE',
-                'ticker_matches': {},
-                'tentative_ticker_matches': {
-                    'X': [
-                        {
-                            'manager': 'Do not attribute'
-                        }
-                    ]
-                }
+                'ticker_matches': {'X': [{'kind': 'BULK', 'date': '24-NOV-2026', 'side': 'BUY',
+                                          'client': 'EXAMPLE FUND', 'quantity': 100000, 'price': 101,
+                                          'value_inr': 10100000}]},
+                'fii_dii': {'status': 'AVAILABLE', 'rows': [{'category': 'FII/FPI', 'date': '24-Nov-2026',
+                                                             'net_value_inr_crore': -1250.5}]}
             }
         }
 
@@ -231,7 +223,7 @@ class QualityIntegrationTests(unittest.TestCase):
                     'sma_20': 100
                 },
                 {
-                    'symbol': 'SPY',
+                    'symbol': 'NIFTYBEES',
                     'date': date,
                     'close': 100,
                     'sma_20': 100
@@ -251,7 +243,7 @@ class QualityIntegrationTests(unittest.TestCase):
                     'close': 101,
                     'volume': 100000
                 }
-                for s in ['X', 'SPY']
+                for s in ['X', 'NIFTYBEES']
             ]).to_csv(
                 data / 'historical_prices.csv.gz',
                 index=False,
@@ -281,18 +273,17 @@ class QualityIntegrationTests(unittest.TestCase):
                     'Historical previous close only', text
                 )
 
-                self.assertIn('kind=PRINT', text)
-
-                self.assertNotIn(
-                    'Do not attribute', text
-                )
+                self.assertIn('LONG_BUILDUP', text)
+                self.assertIn('UNUSUAL_FNO_VOLUME', text)
+                self.assertIn('delivery%=64.5', text)
+                self.assertIn('BULK deal', text)
+                self.assertIn('FII/FPI', text)
+                self.assertIn('Indian equity analyst', text)
+                self.assertIn('IST', text)
+                self.assertNotIn('SPY', text)
+                self.assertNotIn('SEC ', text)
 
                 self.assertEqual(result['errors'], [])
-
-                self.assertIn(
-                    'No verified CUSIP-to-ticker mappings',
-                    text
-                )
 
                 # Verify that eligible stocks enter rankings.
                 ranked = json.loads(
@@ -314,7 +305,7 @@ class QualityIntegrationTests(unittest.TestCase):
                 # even when other evidence looks valid.
                 quality = files['market_data_quality.json']
 
-                quality['ready_symbols'] = ['SPY']
+                quality['ready_symbols'] = ['NIFTYBEES']
                 quality['ready_symbol_count'] = 1
                 quality['stale_symbols'] = ['X']
 

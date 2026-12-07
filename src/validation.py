@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import pandas as pd
 from datetime import datetime, timezone
+from .india import BENCHMARK
 ROOT=Path(__file__).resolve().parents[1]; DATA=ROOT/'data'
 def run():
     def read(name): return json.loads((DATA/name).read_text())
@@ -21,7 +22,7 @@ def run():
     for item in r['rankings']['unusual_activity']:
         for e in item.get('anomaly_evidence',[]):
             check(bool(e.get('timestamp')) and window_start<=pd.Timestamp(e['timestamp'])<=window_end,'Missing or out-of-window anomaly timestamp')
-    df=pd.read_csv(DATA/'historical_prices.csv.gz',usecols=['symbol','date','open','high','low','close','volume']); check(not df.duplicated(['symbol','date']).any(),'Duplicate daily bars'); check(bool((df['high']>=df[['open','close','low']].max(axis=1)).all() and (df['low']<=df[['open','close']].min(axis=1)).all() and (df['close']>0).all() and (df['volume']>=0).all()),'Invalid OHLCV'); check(str(df[df.symbol=='SPY'].date.max())==session,'SPY session mismatch')
+    df=pd.read_csv(DATA/'historical_prices.csv.gz',usecols=['symbol','date','open','high','low','close','volume']); check(not df.duplicated(['symbol','date']).any(),'Duplicate daily bars'); check(bool((df['high']>=df[['open','close','low']].max(axis=1)).all() and (df['low']<=df[['open','close']].min(axis=1)).all() and (df['close']>0).all() and (df['volume']>=0).all()),'Invalid OHLCV'); check(str(df[df.symbol==BENCHMARK].date.max())==session,'Benchmark session mismatch')
     if not u.get('additional_coverage_complete'): warnings.append('Additional universe coverage incomplete')
     if q.get('internal_gap_counts'): warnings.append(f"{len(q['internal_gap_counts'])} symbols with internal session gaps")
     if not a.get('all_observations'): warnings.append('All-symbol quotes unavailable in saved input; live rescan required')
