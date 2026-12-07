@@ -8,8 +8,8 @@ from datetime import timedelta
 
 import pandas as pd
 
-from .india import (BENCHMARK, DATA, IST, SETTINGS, completed_session, ist_now, utc_now, write_json,
-                    yf_bars)
+from .india import (BENCHMARK, DATA, IST, SETTINGS, SourceError, completed_session, equity_bhavcopy, ist_now, utc_now,
+                    write_json, yf_bars)
 
 CONFIG = SETTINGS['market_data']
 
@@ -74,6 +74,45 @@ def collect_market_data():
         df = (pd.concat([df, normalize_bars(extra, completed_date)], ignore_index=True)
                 .drop_duplicates(['symbol', 'date'], keep='last').sort_values(['symbol', 'date']).reset_index(drop=True))
 
+    # Diagnostics: what Yahoo returned for the benchmark's last rows, before validation.
+    tail = raw[raw['symbol'] == BENCHMARK].tail(3)
+    benchmark_raw_tail = [{k: (str(v) if k == 'timestamp' else (None if pd.isna(v) else float(v))) for k, v in r.items() if k != 'symbol'}
+                          for r in tail.to_dict('records')]
+
+    # Yahoo sometimes returns an incomplete/invalid last daily row (seen after IST midnight).
+    # Fill the completed session from the official NSE bhavcopy for symbols that lack it.
+    latest = df.groupby('symbol')['date'].max().to_dict()
+    lacking = [s for s in symbols if latest.get(s) is not None and latest[s] < completed_date]
+    nse_filled, fill_error = [], None
+    if lacking:
+        try:
+            bhav, source = equity_bhavcopy(completed_date)
+            stamp = pd.Timestamp(completed_date).tz_localize(IST).tz_convert('UTC')
+            rows = []
+            for s in lacking:
+                if s in bhav.index:
+                    b = bhav.loc[s]
+                    rows.append({'symbol': s, 'timestamp': stamp, 'date': completed_date, 'open': b['open'], 'high': b['high'],
+                                 'low': b['low'], 'close': b['close'], 'volume': b['volume'], 'trade_count': float('nan'), 'vwap': float('nan')})
+            fill = pd.DataFrame(rows)
+            if not fill.empty:
+                fill = fill.dropna(subset=['open', 'high', 'low', 'close', 'volume'])
+                fill = fill[(fill['close'] > 0) & (fill['high'] >= fill[['open', 'close', 'low']].max(axis=1)) & (fill['low'] <= fill[['open', 'close']].min(axis=1))]
+                nse_filled = sorted(fill['symbol'])
+                df = pd.concat([df, fill], ignore_index=True).drop_duplicates(['symbol', 'date'], keep='first').sort_values(['symbol', 'date']).reset_index(drop=True)
+            print(f'Filled {len(nse_filled)}/{len(lacking)} missing {completed_date} rows from NSE bhavcopy ({source})')
+        except SourceError as exc:
+            fill_error = str(exc)[:200]
+            print(f'[WARNING] NSE bhavcopy fill unavailable: {fill_error}')
+    # If the benchmark still lacks the session, fall back to its latest valid date rather than fail.
+    bench_valid = df.loc[df['symbol'] == BENCHMARK, 'date']
+    session_fallback = None
+    if not bench_valid.empty and bench_valid.max() < completed_date:
+        session_fallback = completed_date
+        completed_date = bench_valid.max()
+        df = df[df['date'] <= completed_date]
+        print(f'[WARNING] {session_fallback} unavailable from Yahoo and NSE; using {completed_date}')
+
     counts = df.groupby('symbol').size()
     latest_dates = df.groupby('symbol')['date'].max()
     received = set(counts.index) & set(symbols)
@@ -101,6 +140,8 @@ def collect_market_data():
         'ready_coverage_pct': round(100 * len(ready) / len(symbols), 4),
         'excluded_symbols': sorted(set(symbols) - set(ready)), 'internal_gap_counts': gaps, 'internal_gap_dates': gap_dates,
         'benchmark_available': BENCHMARK in ready,
+        'nse_filled_symbols': nse_filled, 'nse_fill_error': fill_error,
+        'session_fallback_from': session_fallback, 'benchmark_raw_tail': benchmark_raw_tail,
     }
     analysis = df[df['symbol'].isin(ready)].copy()
     quality['published_daily_bars'] = len(analysis)
