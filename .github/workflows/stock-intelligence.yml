@@ -107,6 +107,7 @@ jobs:
             reports/latest_prompt.txt
             reports/scan_status.json
             data/rankings.csv
+            data/*.json
           if-no-files-found: ignore
           retention-days: 14
 

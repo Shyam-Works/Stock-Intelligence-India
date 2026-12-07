@@ -33,7 +33,7 @@
     ],
     "maximum_research_candidates": 30,
     "max_alert_age_hours": 24,
-    "fundamental_profile_budget": 40,
+    "fundamental_profile_budget": 150,
     "fundamental_cache_days": 14
   },
   "inr_thresholds": {

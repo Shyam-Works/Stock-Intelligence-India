@@ -239,8 +239,8 @@ def render_candidate(c):
     if signals: lines.append('Signals: '+'; '.join(signals[:4]))
     if risks: lines.append('Risks: '+'; '.join(risks))
     q=c['latest_scanner_quote_unverified']
-    if isinstance(q,dict): lines.append('Recent bar (not live verified): '+short_fields(q,[('feed','feed'),('latest_session','session'),('latest_price','price'),('age_minutes','age min at trigger'),('momentum_15m_pct','15m%'),('momentum_30m_pct','30m%'),('momentum_60m_pct','1h%'),('momentum_240m_pct','4h%'),('rs_60m_pp','1h vs NIFTY pp'),('volume_last_hour_vs_previous_hour','hour volume ratio')])+(f" | 1h turnover est {crore(q.get('dollar_volume_60m_estimate'))}" if q.get('dollar_volume_60m_estimate') else '')+' | bar end '+short_time(q.get('latest_bar_end')))
-    else: lines.append('No recent complete bar within freshness limit; watch/context only.')
+    if isinstance(q,dict): lines.append('Recent bar (not live verified): '+short_fields(q,[('feed','feed'),('freshness','freshness'),('latest_session','session'),('latest_price','price'),('age_minutes','age min at trigger'),('momentum_15m_pct','15m%'),('momentum_30m_pct','30m%'),('momentum_60m_pct','1h%'),('momentum_240m_pct','4h%'),('rs_60m_pp','1h vs NIFTY pp'),('volume_last_hour_vs_previous_hour','hour volume ratio')])+(f" | 1h turnover est {crore(q.get('dollar_volume_60m_estimate'))}" if q.get('dollar_volume_60m_estimate') else '')+' | bar end '+short_time(q.get('latest_bar_end')))
+    else: lines.append('No current-session bar available; watch/context only.')
     if c['previous_close_check']: lines.append('Historical previous close only (Yahoo vs NSE): '+short_fields(c['previous_close_check'],[('date','date'),('status','status'),('price_difference_pct','diff%')]))
     for feed,x in c['rolling_feeds'].items():
         if x.get('status')=='AVAILABLE':
