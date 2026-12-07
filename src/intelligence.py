@@ -77,6 +77,11 @@ def load_price_verification():
             out[key] = {s: {'c': float(c)} for s, c in bhav['close'].items() if pd.notna(c)}
         except SourceError as exc:
             out[key + '_error'] = 'HTTP 404' if '404' in str(exc) else str(exc)[:200]
+    if filled and (DATA / 'intraday_bars.csv.gz').exists():
+        bars = pd.read_csv(DATA / 'intraday_bars.csv.gz')
+        bars['ist_date'] = pd.to_datetime(bars['timestamp'], utc=True).dt.tz_convert(IST).dt.strftime('%Y-%m-%d')
+        last = bars[bars['ist_date'] == completed].sort_values('timestamp').groupby('symbol').tail(1)
+        out['intraday_close'] = {s: float(c) for s, c in zip(last['symbol'], last['close']) if pd.notna(c) and c > 0}
     print(f"NSE bhavcopy check: current {completed} {'OK' if out['current'] else out['current_error']} | previous {previous} {'OK' if out['previous'] else out['previous_error']}")
     return out
 
@@ -103,7 +108,14 @@ def verify_price(symbol, v):
         result['reason'] = 'Today\'s NSE bhavcopy not yet published; previous close check is historical only. Live price remains unverified.'
         return result
     if symbol in v.get('nse_filled', ()):
-        result['reason'] = 'Yahoo had no valid row for this session; NSE bhavcopy was used, so no independent comparison exists.'
+        # Yahoo's daily row was invalid; compare NSE's official close with Yahoo's last 15-minute bar instead.
+        last_bar = v.get('intraday_close', {}).get(symbol)
+        if ok(n_close) and ok(last_bar):
+            diff = (n_close / last_bar - 1) * 100
+            result.update(status='PRICE_MISMATCH' if abs(diff) >= 2.0 else 'SOURCE_AGREEMENT', yahoo_last_bar_close=last_bar,
+                          price_difference_pct=round(diff, 4), method='NSE close vs Yahoo last 15-minute bar (Yahoo daily row invalid)')
+            return result
+        result['reason'] = 'Yahoo had no valid row for this session and no last 15-minute bar; no independent comparison exists.'
         return result
     if not all(ok(x) for x in (y_close, y_prev, n_close, n_prev)):
         result['reason'] = 'Missing independent price records; do not infer agreement.'

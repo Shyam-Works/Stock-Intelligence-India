@@ -95,6 +95,16 @@ def earnings_events(ticker, symbol, today):
     return {'status': 'AVAILABLE' if events else 'NO_EVENTS_RETURNED' if len(errors) < 2 else 'UNAVAILABLE', 'events': events, 'errors': errors}
 
 
+def parse_nse_date(value):
+    text = str(value or '').strip()
+    for candidate, fmt in ((text, '%d-%b-%Y'), (text[:11], '%d-%b-%Y'), (text[:10], '%d-%m-%Y'), (text[:10], '%Y-%m-%d')):
+        try:
+            return datetime.strptime(candidate, fmt).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
 def insider_summary(payload, today):
     """NSE PIT disclosures -> purchases/sales in the last 90 days. `today` is an ISO date."""
     rows = payload.get('data') if isinstance(payload, dict) else payload if isinstance(payload, list) else None
@@ -103,24 +113,25 @@ def insider_summary(payload, today):
     start = (date.fromisoformat(today) - timedelta(days=90)).isoformat()
     selected, seen = [], set()
     skipped = Counter()
+    pledges = Counter()
+    latest_disclosure = None
     for r in rows:
         if not isinstance(r, dict):
             skipped['not_a_record'] += 1
             continue
         kind = str(r.get('tdpTransactionType') or r.get('acqMode') or '').upper()
         side = 'PURCHASE' if 'BUY' in kind or 'ACQUI' in kind or 'PURCHASE' in kind else 'SALE' if 'SELL' in kind or 'DISPOS' in kind or 'SALE' in kind else None
+        filed_any = parse_nse_date(r.get('intimDt') or r.get('date'))
+        if filed_any and filed_any <= today and (latest_disclosure is None or filed_any > latest_disclosure):
+            latest_disclosure = filed_any
         if side is None:
             skipped['type:' + kind[:30]] += 1
+            # Promoter share pledges are an India-specific risk signal; count recent ones separately.
+            if 'PLEDGE' in kind and filed_any and start <= filed_any <= today:
+                pledges['REVOKE' if 'REVOK' in kind or 'RELEASE' in kind else 'CREATE' if 'INVOK' not in kind else 'INVOKE'] += 1
             continue
 
-        def iso(v):
-            text = str(v or '').strip()
-            for candidate, fmt in ((text, '%d-%b-%Y'), (text[:11], '%d-%b-%Y'), (text[:10], '%d-%m-%Y'), (text[:10], '%Y-%m-%d')):
-                try:
-                    return datetime.strptime(candidate, fmt).date().isoformat()
-                except ValueError:
-                    continue
-            return None
+        iso = parse_nse_date
         traded, filed = iso(r.get('acqfromDt') or r.get('date')), iso(r.get('intimDt') or r.get('date'))
         if not traded or not filed:
             skipped['unparsed_date'] += 1
@@ -145,6 +156,8 @@ def insider_summary(payload, today):
             'purchase_records': counts['PURCHASE'], 'sale_records': counts['SALE'],
             'purchase_value_estimate': total('PURCHASE'), 'sale_value_estimate': total('SALE'), 'transactions': selected,
             'skipped_reasons': dict(skipped.most_common(8)),
+            'latest_disclosure_date': latest_disclosure,
+            'pledge_events_90d': dict(pledges),
             'sample_raw_record': next(({k: r.get(k) for k in list(r)[:25]} for r in rows if isinstance(r, dict)), None),
             'note': 'SEBI PIT disclosures (promoters, directors, designated persons). Pledges, ESOP allotments and inter-se transfers need checking; values are INR as reported.'}
 
