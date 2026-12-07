@@ -134,6 +134,24 @@ class BackendTests(unittest.TestCase):
         self.assertEqual((s['purchase_records'], s['sale_records']), (2, 1)); self.assertEqual(s['purchase_value_estimate'], 250100)
         self.assertEqual(s['skipped_reasons'], {'outside_90d': 1, 'type:PLEDGE CREATION': 1}); self.assertIn('acqName', s['sample_raw_record'])
 
+    def test_insider_pledges_and_latest_disclosure(self):
+        rows = [{'acqName': 'Promoter', 'acqMode': 'Market Purchase', 'acqfromDt': '07-Aug-2024', 'intimDt': '08-Aug-2024', 'secAcq': '1', 'secVal': '1'},
+                {'acqName': 'Promoter', 'acqMode': 'Pledge Revoke', 'acqfromDt': '01-Nov-2026', 'intimDt': '03-Nov-2026'},
+                {'acqName': 'Promoter', 'acqMode': 'Pledge', 'acqfromDt': '05-Nov-2026', 'intimDt': '06-Nov-2026'}]
+        s = fundamentals.insider_summary({'data': rows}, '2026-11-24')
+        self.assertEqual((s['purchase_records'], s['sale_records']), (0, 0))
+        self.assertEqual(s['latest_disclosure_date'], '2026-11-06')
+        self.assertEqual(s['pledge_events_90d'], {'REVOKE': 1, 'CREATE': 1})
+
+    def test_filled_symbol_checked_against_last_bar(self):
+        v = {'completed_date': '2026-11-24', 'previous_date': '2026-11-23', 'current_error': None, 'previous_error': None,
+             'historical': {('X', '2026-11-24'): 100., ('X', '2026-11-23'): 99.}, 'current': {'X': {'c': 100.}}, 'previous': {'X': {'c': 99.}},
+             'nse_filled': {'X'}, 'intraday_close': {'X': 100.4}}
+        r = intelligence.verify_price('X', v)
+        self.assertEqual(r['status'], 'SOURCE_AGREEMENT'); self.assertIn('15-minute', r['method'])
+        v['intraday_close'] = {}
+        self.assertEqual(intelligence.verify_price('X', v)['status'], 'UNAVAILABLE')
+
     def test_insider_retry_and_shape(self):
         row = {'acqName': 'Promoter A', 'tdpTransactionType': 'Buy', 'acqfromDt': '10-Nov-2026', 'intimDt': '12-Nov-2026', 'secAcq': '100', 'secVal': '250000'}
         class Fake:
