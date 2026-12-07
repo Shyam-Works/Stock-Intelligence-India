@@ -141,12 +141,20 @@ def insider_summary(payload, today):
 
 def insider_trades(symbol, today):
     d = date.fromisoformat(today)
-    try:
-        payload = nse().get('/api/corporates-pit', {'index': 'equities', 'symbol': symbol,
-                                                    'from_date': (d - timedelta(days=90)).strftime('%d-%m-%Y'), 'to_date': d.strftime('%d-%m-%Y')})
-    except SourceError as exc:
-        return {'status': 'UNAVAILABLE', 'error': str(exc), 'transactions': []}
-    return insider_summary(payload, today)
+    attempts = [{'index': 'equities', 'symbol': symbol, 'from_date': (d - timedelta(days=90)).strftime('%d-%m-%Y'), 'to_date': d.strftime('%d-%m-%Y')},
+                {'index': 'equities', 'symbol': symbol}]
+    result, shape = None, []
+    for params in attempts:
+        try:
+            payload = nse().get('/api/corporates-pit', params)
+        except SourceError as exc:
+            return {'status': 'UNAVAILABLE', 'error': str(exc), 'transactions': []}
+        shape.append(type(payload).__name__ + (':' + ','.join(sorted(payload)[:8]) if isinstance(payload, dict) else f':{len(payload)}' if isinstance(payload, list) else ''))
+        result = insider_summary(payload, today)
+        if result.get('source_record_count'):
+            break
+    result['response_shape'] = shape  # diagnostics: lets us see what NSE actually returned
+    return result
 
 
 def run_fundamentals_engine():

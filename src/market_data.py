@@ -82,12 +82,13 @@ def collect_market_data():
     stale = sorted(latest_dates[latest_dates < completed_date].index.tolist())
     ready = sorted(received - set(insufficient) - set(stale))
     bench_dates = set(df.loc[df['symbol'] == BENCHMARK, 'date'])
-    gaps = {}
+    gaps, gap_dates = {}, {}
     for symbol, g in df.groupby('symbol'):
         seen = set(g['date'])
         expected = {d for d in bench_dates if min(seen) <= d <= max(seen)}
         if expected - seen:
             gaps[symbol] = len(expected - seen)
+            gap_dates[symbol] = sorted(expected - seen)[-5:]
 
     quality = {
         'generated_at': utc_now().isoformat(), 'feed': 'yahoo_daily', 'currency': 'INR',
@@ -98,7 +99,7 @@ def collect_market_data():
         'failed_batches': [], 'download_failures': failed, 'individual_retry_symbols': retry[:budget],
         'individual_retry_errors': retry_errors, 'individual_retry_skipped': retry[budget:],
         'ready_coverage_pct': round(100 * len(ready) / len(symbols), 4),
-        'excluded_symbols': sorted(set(symbols) - set(ready)), 'internal_gap_counts': gaps,
+        'excluded_symbols': sorted(set(symbols) - set(ready)), 'internal_gap_counts': gaps, 'internal_gap_dates': gap_dates,
         'benchmark_available': BENCHMARK in ready,
     }
     analysis = df[df['symbol'].isin(ready)].copy()
