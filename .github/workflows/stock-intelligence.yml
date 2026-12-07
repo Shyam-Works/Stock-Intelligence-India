@@ -1,5 +1,10 @@
 name: Stock Intelligence India scan
 
+# Run from GitHub: Actions tab -> "Stock Intelligence India scan" -> Run workflow.
+# The ChatGPT prompt appears on the run's Summary page and as a downloadable artifact.
+# Supabase is optional: if SUPABASE_URL / SUPABASE_SECRET_KEY secrets exist, results are
+# also saved there for the Vercel dashboard.
+
 on:
   workflow_dispatch:
     inputs:
@@ -8,11 +13,11 @@ on:
         type: boolean
         default: true
       test_supabase:
-        description: Check private Supabase storage before scanning
+        description: Check Supabase storage first (only if Supabase secrets are set)
         type: boolean
         default: true
       refresh_universe:
-        description: Re-download the NIFTY 500 and F&O stock lists
+        description: Re-download the NIFTY 500 and F&O stock lists (about once a week)
         type: boolean
         default: false
   # Optional automatic run on weekdays at 16:45 IST (11:15 UTC), after NSE publishes end-of-day files.
@@ -42,9 +47,76 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests
+
+      # Keeps the stock list, fundamentals cache and performance ledger between runs (no Supabase needed).
+      - name: Restore scanner state
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            cache
+            data/universe.json
+            data/universe.csv
+            data/performance_ledger.json
+          key: scanner-state-${{ github.run_id }}
+          restore-keys: scanner-state-
+
+      - name: Check data sources
+        continue-on-error: true
+        run: python check_sources.py
+
       - name: Check Supabase storage
-        if: ${{ github.event_name == 'schedule' || inputs.test_supabase }}
+        if: ${{ env.SUPABASE_URL != '' && (github.event_name == 'schedule' || inputs.test_supabase) }}
         run: python -m src.cloud_runner --check
-      - name: Scan
-        if: ${{ github.event_name == 'schedule' || inputs.run_live_scan }}
+
+      - name: Scan (saves to Supabase)
+        if: ${{ env.SUPABASE_URL != '' && (github.event_name == 'schedule' || inputs.run_live_scan) }}
         run: python -m src.cloud_runner ${{ inputs.refresh_universe && '--refresh-universe' || '' }}
+
+      - name: Scan (GitHub only)
+        if: ${{ env.SUPABASE_URL == '' && (github.event_name == 'schedule' || inputs.run_live_scan) }}
+        run: python -u main.py ${{ inputs.refresh_universe && '--refresh-universe' || '' }}
+
+      - name: Show prompt on the Summary page
+        if: always()
+        run: |
+          if [ -s reports/latest_prompt.txt ] && grep -q '"prompt_is_new": true' reports/scan_status.json 2>/dev/null; then
+            {
+              echo "## ChatGPT research prompt"
+              echo "Copy everything in the box below and paste it into ChatGPT with web search on."
+              echo '````text'
+              cat reports/latest_prompt.txt
+              echo '````'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## Scan did not produce a new prompt" >> "$GITHUB_STEP_SUMMARY"
+            echo "Open the scan step log above for the error." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f reports/scan_status.json ]; then
+            echo '### Scan status' >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            python -c "import json;d=json.load(open('reports/scan_status.json'));print(json.dumps({k:d.get(k) for k in ('status','market_session','warnings','error','elapsed_seconds')},indent=1))" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload prompt and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stock-intelligence-results
+          path: |
+            reports/latest_prompt.txt
+            reports/scan_status.json
+            data/rankings.csv
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Save scanner state
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            cache
+            data/universe.json
+            data/universe.csv
+            data/performance_ledger.json
+          key: scanner-state-${{ github.run_id }}

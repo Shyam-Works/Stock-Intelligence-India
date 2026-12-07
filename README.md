@@ -12,7 +12,15 @@ It then writes a **ChatGPT research prompt**. Paste the prompt into ChatGPT with
 
 No API keys or paid subscriptions are needed.
 
-## Quick start (Windows PowerShell)
+## Run it in GitHub (no install)
+
+1. Open the repo on GitHub, then go to **Actions → Stock Intelligence India scan → Run workflow**. Tick **refresh_universe** on the first run.
+2. Wait about 15–25 minutes, then open the run.
+3. The **Summary** page shows the ChatGPT prompt in a box. Copy it and paste it into ChatGPT with web search on. The same prompt is also in the downloadable `stock-intelligence-results` artifact.
+
+No secrets are needed for this. The stock list and the performance ledger are kept between runs using the GitHub Actions cache. If you later add the `SUPABASE_URL` and `SUPABASE_SECRET_KEY` secrets, runs are also saved for the Vercel dashboard.
+
+## Quick start on your PC (Windows PowerShell)
 
 ```powershell
 python -m venv .venv
