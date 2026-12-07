@@ -67,7 +67,8 @@ def load_price_verification():
     if len(dates) < 2:
         raise RuntimeError('Insufficient benchmark history')
     previous = dates[-2]
-    out = {'completed_date': completed, 'previous_date': previous, 'current': {}, 'previous': {},
+    filled = set(load_json('market_data_quality.json').get('nse_filled_symbols') or [])
+    out = {'nse_filled': filled, 'completed_date': completed, 'previous_date': previous, 'current': {}, 'previous': {},
            'current_error': None, 'previous_error': None,
            'historical': {(r.symbol, r.date): r.close for r in prices.itertuples() if r.date in (completed, previous)}}
     for key, day in (('current', completed), ('previous', previous)):
@@ -100,6 +101,9 @@ def verify_price(symbol, v):
             and day == window()[1].astimezone(IST).date().isoformat()):
         result['status'] = 'PENDING_CURRENT_SESSION'
         result['reason'] = 'Today\'s NSE bhavcopy not yet published; previous close check is historical only. Live price remains unverified.'
+        return result
+    if symbol in v.get('nse_filled', ()):
+        result['reason'] = 'Yahoo had no valid row for this session; NSE bhavcopy was used, so no independent comparison exists.'
         return result
     if not all(ok(x) for x in (y_close, y_prev, n_close, n_prev)):
         result['reason'] = 'Missing independent price records; do not infer agreement.'

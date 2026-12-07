@@ -125,6 +125,10 @@ def validate(stage, warnings):
         coverage = len(ready) / requested
         if coverage < threshold:
             raise RuntimeError(f'Historical market data coverage {coverage:.2%} below minimum {threshold:.2%}')
+        if q.get('nse_filled_symbols'):
+            warn(f"{len(q['nse_filled_symbols'])} symbols used NSE bhavcopy for {q['latest_completed_session']} (Yahoo row missing/invalid)")
+        if q.get('session_fallback_from'):
+            warn(f"Session {q['session_fallback_from']} unavailable; scan uses {q['latest_completed_session']}")
         if q.get('missing_symbols'):
             warn('Missing historical data; excluded: ' + ', '.join(q['missing_symbols']))
         if q.get('stale_symbols'):
