@@ -102,23 +102,31 @@ def insider_summary(payload, today):
         return {'status': 'INVALID_RESPONSE', 'transactions': []}
     start = (date.fromisoformat(today) - timedelta(days=90)).isoformat()
     selected, seen = [], set()
+    skipped = Counter()
     for r in rows:
         if not isinstance(r, dict):
+            skipped['not_a_record'] += 1
             continue
         kind = str(r.get('tdpTransactionType') or r.get('acqMode') or '').upper()
         side = 'PURCHASE' if 'BUY' in kind or 'ACQUI' in kind or 'PURCHASE' in kind else 'SALE' if 'SELL' in kind or 'DISPOS' in kind or 'SALE' in kind else None
         if side is None:
+            skipped['type:' + kind[:30]] += 1
             continue
 
         def iso(v):
-            for fmt in ('%d-%b-%Y', '%d-%b-%Y %H:%M', '%d-%m-%Y'):
+            text = str(v or '').strip()
+            for candidate, fmt in ((text, '%d-%b-%Y'), (text[:11], '%d-%b-%Y'), (text[:10], '%d-%m-%Y'), (text[:10], '%Y-%m-%d')):
                 try:
-                    return datetime.strptime(str(v).strip(), fmt).date().isoformat()
+                    return datetime.strptime(candidate, fmt).date().isoformat()
                 except ValueError:
                     continue
             return None
         traded, filed = iso(r.get('acqfromDt') or r.get('date')), iso(r.get('intimDt') or r.get('date'))
-        if not traded or not filed or traded < start or traded > today or filed > today:
+        if not traded or not filed:
+            skipped['unparsed_date'] += 1
+            continue
+        if traded < start or traded > today or filed > today:
+            skipped['outside_90d'] += 1
             continue
         qty, value = number(r.get('secAcq')), number(r.get('secVal'))
         identity = (r.get('acqName'), side, traded, qty, value)
@@ -136,6 +144,8 @@ def insider_summary(payload, today):
     return {'status': 'AVAILABLE' if rows else 'NO_RECORDS_RETURNED', 'source_record_count': len(rows),
             'purchase_records': counts['PURCHASE'], 'sale_records': counts['SALE'],
             'purchase_value_estimate': total('PURCHASE'), 'sale_value_estimate': total('SALE'), 'transactions': selected,
+            'skipped_reasons': dict(skipped.most_common(8)),
+            'sample_raw_record': next(({k: r.get(k) for k in list(r)[:25]} for r in rows if isinstance(r, dict)), None),
             'note': 'SEBI PIT disclosures (promoters, directors, designated persons). Pledges, ESOP allotments and inter-se transfers need checking; values are INR as reported.'}
 
 
