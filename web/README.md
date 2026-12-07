@@ -1,0 +1,21 @@
+# Stock Intelligence website
+
+This is a static responsive frontend and one Vercel Node.js server-side function. It uses the already deployed `public.scan_runs` schema, private `stock-intelligence` Storage bucket and `.github/workflows/stock-intelligence.yml`. The Python scanner stays unchanged. No npm dependencies or OpenAI API credentials are required. Apply `web/sql/login_protection.sql` in Supabase before deploying.
+
+## Installation and deployment
+
+1. Extract the website ZIP into the repository root. It adds only `web/`.
+2. Optional local test with Node 22: `node --test web/tests/dashboard.test.js`.
+3. Commit `web/` and push. Import the private `Shyam-Works/stock-intelligence` repository into Vercel. Root Directory: `web`. Framework: Other. Output Directory: `public` (provided in vercel.json). Leave Build and Install commands at defaults. Node 22.
+4. Create a fine-grained GitHub personal access token scoped to the single `stock-intelligence` repo: Actions read/write, Metadata read (automatic). Select an expiry, e.g. 90 days. No Contents write is required.
+5. Configure these **server-only** Vercel Production environment variables before deployment: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `GITHUB_SCAN_TOKEN`, `DASHBOARD_PASSWORD` (minimum 12 characters, use a unique memorable passphrase), and `DASHBOARD_SESSION_SECRET` (minimum 32 characters, distinct random value generated with `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Store securely. Do not commit any values. Do not use a `NEXT_PUBLIC_` or `VITE_` prefix. GitHub Actions keeps its existing seven secrets.
+6. Deploy, sign in and confirm that the latest completed scan and private prompt display. Test unauthenticated API access in a private browser window: `/api/dashboard?action=status` should return HTTP 401. Start one scan from the dashboard, verify GitHub Actions, then verify the final result and prompt. Do not run another scan if one is already queued or running.
+
+## Behavior and limitations
+
+- The UI polls every 8 seconds while active, every 60 seconds while idle, and pauses active polling in hidden tabs. Progress is stage-based, not an ETA. History shows the latest 20 rows; the latest successful result is fetched separately, including when a new scan fails. The stored queue counts are qualification counts, not the number of rows displayed or investment recommendations.
+- Only the server function handles Supabase and GitHub secrets. The public HTML shell contains no private research. Access to API responses requires a seven-day HttpOnly Secure SameSite=Strict signed cookie; POST requires a custom same-origin request header. Password rotation invalidates sessions. This is a single-user design, not a multi-user authentication system or a formal security audit. Login attempts are globally limited to eight per five-minute window using a Supabase RPC; a flood of requests can temporarily block legitimate login. Existing signed-in sessions are unaffected. Use a unique memorable passphrase. Sign-out clears the local cookie, not every issued session. Protect the Vercel project and GitHub account.
+- The trigger checks recent GitHub workflow runs and disables buttons when a run is queued/active; the existing workflow concurrency group serializes executions. A simultaneous request from multiple tabs can still race the status check and queue another run. Avoid parallel triggers. No auto scheduling is enabled.
+- If GitHub reports a matching workflow completed while its Supabase row remains RUNNING, the dashboard displays INTERRUPTED without altering the underlying row. It is not an automatic recovery service. Check logs if status appears stale.
+- Rankings and prompts use actual stored values. Missing data are not zero. Price verification is displayed but not performed by the web UI. Forward-performance ledger is persisted by Python but this version does not visualize its outcomes. Automatic retention/pruning and full recovery remain future work. Keep an eye on storage and compute quotas. GitHub and Vercel free-tier allowances are not guarantees of zero cost for unlimited scans.
+- Ten Node tests mock upstream requests and exercise session validation, POST guard, workflow triggering and private prompt retrieval. Actual Vercel deployment, real GitHub dispatch and browser end-to-end interaction require live validation.
