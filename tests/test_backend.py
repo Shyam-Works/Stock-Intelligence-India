@@ -128,8 +128,11 @@ class BackendTests(unittest.TestCase):
         rows = [{'acqName': 'Promoter A', 'tdpTransactionType': 'Buy', 'acqfromDt': '01-Jan-2025', 'intimDt': '03-Jan-2025', 'secAcq': '100', 'secVal': '1000'},
                 {'acqName': 'Promoter A', 'tdpTransactionType': 'Buy', 'acqfromDt': '10-Nov-2026', 'intimDt': '12-Nov-2026', 'secAcq': '100', 'secVal': '250000'},
                 {'acqName': 'Director B', 'tdpTransactionType': 'Sell', 'acqfromDt': '11-Nov-2026', 'intimDt': '12-Nov-2026', 'secAcq': '10', 'secVal': '5000'}]
+        rows.append({'acqName': 'Director C', 'tdpTransactionType': 'Buy', 'acqfromDt': '13-Nov-2026', 'intimDt': '14-Nov-2026 18:30:12', 'secAcq': '5', 'secVal': '100'})
+        rows.append({'acqName': 'X', 'tdpTransactionType': 'Pledge Creation', 'acqfromDt': '13-Nov-2026', 'intimDt': '14-Nov-2026'})
         s = fundamentals.insider_summary({'data': rows}, '2026-11-24')
-        self.assertEqual((s['purchase_records'], s['sale_records']), (1, 1)); self.assertEqual(s['purchase_value_estimate'], 250000)
+        self.assertEqual((s['purchase_records'], s['sale_records']), (2, 1)); self.assertEqual(s['purchase_value_estimate'], 250100)
+        self.assertEqual(s['skipped_reasons'], {'outside_90d': 1, 'type:PLEDGE CREATION': 1}); self.assertIn('acqName', s['sample_raw_record'])
 
     def test_insider_retry_and_shape(self):
         row = {'acqName': 'Promoter A', 'tdpTransactionType': 'Buy', 'acqfromDt': '10-Nov-2026', 'intimDt': '12-Nov-2026', 'secAcq': '100', 'secVal': '250000'}
