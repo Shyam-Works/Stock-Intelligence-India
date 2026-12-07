@@ -12,7 +12,7 @@ from datetime import timedelta
 import numpy as np
 import pandas as pd
 
-from .india import (BENCHMARK, DATA, IST, SETTINGS, SourceError, classify_session, equity_bhavcopy,
+from .india import (BENCHMARK, DATA, IST, SETTINGS, SourceError, bar_freshness, classify_session, equity_bhavcopy,
                     utc_now, write_json, yf_bars)
 from .scan_window import window
 
@@ -156,7 +156,7 @@ def run_anomaly_scanner():
     for symbol in symbols:
         obs = analyze_snapshot(symbol, by_symbol.get(symbol), history.get(symbol), end)
         observations = {FEED: obs} if obs else {}
-        alerts = classify_anomaly(obs) if obs and obs['age_minutes'] <= 45 else []
+        alerts = classify_anomaly(obs) if obs and bar_freshness(obs['timestamp_utc'], end) != 'STALE' else []
         for extra in (analyze_daily_volume(symbol, indicators.get(symbol)),
                       analyze_delivery(symbol, eod.get(symbol), indicators.get(symbol))):
             if extra:

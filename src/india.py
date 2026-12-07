@@ -105,6 +105,30 @@ def session_close(day):
     return datetime.combine(day, REGULAR[1], tzinfo=IST)
 
 
+def next_session_open(timestamp):
+    """Next NSE regular-session open strictly after `timestamp`."""
+    local = pd.Timestamp(timestamp).tz_convert(IST)
+    day = local.date()
+    if not (is_trading_day(day) and local.time() < REGULAR[0]):
+        day += timedelta(days=1)
+        while not is_trading_day(day):
+            day += timedelta(days=1)
+    return datetime.combine(day, REGULAR[0], tzinfo=IST)
+
+
+def bar_freshness(bar_end, now, max_age_minutes=45):
+    """LIVE if the bar is recent; LAST_SESSION_CLOSE if it is the closing bar of the latest
+    session and no new session has opened since (NSE has no after-hours trading); else STALE."""
+    end = pd.Timestamp(bar_end)
+    now = pd.Timestamp(now)
+    if (now - end).total_seconds() <= max_age_minutes * 60:
+        return 'LIVE'
+    local = end.tz_convert(IST)
+    if local.time() >= dtime(15, 15) and now < next_session_open(end):
+        return 'LAST_SESSION_CLOSE'
+    return 'STALE'
+
+
 def completed_session(dates, now=None, settle_minutes=30):
     """Latest trading date whose close is at least `settle_minutes` old. Dates are ISO strings."""
     now = (now or ist_now()).astimezone(IST)

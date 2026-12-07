@@ -10,7 +10,7 @@ from datetime import timedelta
 
 import pandas as pd
 
-from .india import BENCHMARK, DATA, SETTINGS, classify_session, write_json
+from .india import BENCHMARK, DATA, SETTINGS, bar_freshness, classify_session, write_json
 from .scan_window import window
 
 BAR = timedelta(minutes=15)
@@ -90,8 +90,16 @@ def summarize(raw, start, end, cutoff, feed='yahoo', calendar=None, complete=Tru
     return out
 
 
-def choose(rows):
-    fresh = {k: v for k, v in rows.items() if v.get('status') == 'AVAILABLE' and v['age_minutes'] <= 45}
+def choose(rows, now=None):
+    """Primary bar summary: recent, or the closing bar of the latest session when the market is shut."""
+    fresh = {}
+    for k, v in rows.items():
+        if v.get('status') != 'AVAILABLE':
+            continue
+        if v.get('age_minutes', 999) <= 45:
+            fresh[k] = {**v, 'freshness': 'LIVE'}
+        elif now is not None and v.get('latest_bar_end') and bar_freshness(v['latest_bar_end'], now) == 'LAST_SESSION_CLOSE':
+            fresh[k] = {**v, 'freshness': 'LAST_SESSION_CLOSE'}
     return next((fresh[f] for f in FEEDS if f in fresh), {})
 
 
@@ -121,7 +129,7 @@ def run():
     rows = []
     for s in symbols:
         feeds = results[s]
-        primary = dict(choose(feeds))
+        primary = dict(choose(feeds, end))
         bench = results[BENCHMARK].get(primary.get('feed'), {})
         for horizon in (15, 30, 60, 240):
             key = f'momentum_{horizon}m_pct'
@@ -141,7 +149,7 @@ def run():
                      'last_snapshot': last_snapshot, 'window_overnight_snapshots': []})
     output = {'window_start': start.isoformat(), 'window_end': end.isoformat(), 'calendar_status': 'AVAILABLE',
               'benchmark': BENCHMARK, 'coverage': coverage, 'stocks': rows,
-              'note': ('Completed 15-minute Yahoo Finance bars for NSE regular session (09:15-15:30 IST), '
+              'note': ('Completed 15-minute Yahoo Finance bars for NSE regular session (09:15-15:30 IST). After the close, the last session\'s closing bars count as current until the next open. '
                        f'cutoff {int(DELAY.total_seconds() // 60)} minutes before trigger. Unofficial and possibly delayed. '
                        'Volume ratio compares the preceding hour, not a historical same-clock baseline. '
                        'Turnover estimates are bar close x volume in INR. Missing bars are not zero activity.')}

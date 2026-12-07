@@ -49,6 +49,21 @@ class RollingWindowTests(unittest.TestCase):
         rows = [bar(datetime(2026, 11, 24, 3, 30, tzinfo=UTC)), bar(datetime(2026, 11, 24, 10, 15, tzinfo=UTC))]
         self.assertEqual(intraday.summarize(rows, START, END, END, 'yahoo', CAL)['status'], 'NO_BARS_IN_WINDOW')
 
+    def test_closing_bar_current_after_close(self):
+        from src.india import bar_freshness
+        close_bar = datetime(2026, 11, 24, 10, 0, tzinfo=UTC)  # Tue 15:30 IST
+        self.assertEqual(bar_freshness(close_bar, datetime(2026, 11, 24, 17, 40, tzinfo=UTC)), 'LAST_SESSION_CLOSE')  # 23:10 IST
+        self.assertEqual(bar_freshness(close_bar, datetime(2026, 11, 25, 3, 0, tzinfo=UTC)), 'LAST_SESSION_CLOSE')    # Wed 08:30 IST
+        self.assertEqual(bar_freshness(close_bar, datetime(2026, 11, 25, 4, 0, tzinfo=UTC)), 'STALE')                 # Wed 09:30 IST
+        self.assertEqual(bar_freshness(datetime(2026, 11, 24, 7, 0, tzinfo=UTC), datetime(2026, 11, 24, 17, 40, tzinfo=UTC)), 'STALE')  # midday bar
+        friday = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
+        self.assertEqual(bar_freshness(friday, datetime(2026, 11, 29, 12, 0, tzinfo=UTC)), 'LAST_SESSION_CLOSE')  # Sunday
+
+    def test_choose_after_close(self):
+        q = {'status': 'AVAILABLE', 'age_minutes': 430, 'latest_price': 100, 'latest_bar_end': datetime(2026, 11, 24, 10, 0, tzinfo=UTC).isoformat()}
+        self.assertEqual(intraday.choose({'yahoo': q}, datetime(2026, 11, 24, 17, 10, tzinfo=UTC))['freshness'], 'LAST_SESSION_CLOSE')
+        self.assertEqual(intraday.choose({'yahoo': q}, datetime(2026, 11, 25, 5, 0, tzinfo=UTC)), {})
+
     def test_missing_or_stale_cannot_qualify(self):
         q = {'status': 'AVAILABLE', 'age_minutes': 46, 'latest_price': 100}
         self.assertEqual(intraday.choose({'yahoo': q}), {})

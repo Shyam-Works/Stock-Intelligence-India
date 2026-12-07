@@ -846,7 +846,7 @@ def run_pattern_engine():
 
             print(
                 f"\n{stock['symbol']} | "
-                f"${stock['close']:.2f} | "
+                f"₹{stock['close']:.2f} | "
                 f"Score: {stock['technical_score']}/100"
             )
 
