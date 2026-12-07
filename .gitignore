@@ -1,0 +1,12 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+data/
+cache/
+reports/
+backups/
+web/node_modules/
+.vercel/
+*.whl

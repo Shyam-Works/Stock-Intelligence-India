@@ -2,7 +2,15 @@
 import json
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from .fundamentals import finnhub, extract_metrics, number
+from .fundamentals import extract_metrics, number
+from .india import yf_ticker
+
+
+def yahoo_info(symbol):
+    try:
+        return yf_ticker(symbol).info or {}, None
+    except Exception as exc:  # yfinance raises varied errors, including rate limits
+        return {}, type(exc).__name__
 ROOT=Path(__file__).resolve().parents[1]; DATA=ROOT/'data'; CACHE=ROOT/'cache'/'fundamental_screen.json'
 
 def write(path, obj):
@@ -26,7 +34,8 @@ def run():
     symbols=sorted(r['symbol'] for r in universe if r['symbol'] in eligible)
     pending=sorted((s for s in symbols if not fresh(cache.get(s,{}))),key=lambda s:(s in cache,cache.get(s,{}).get('checked_at',''),s))
     for s in pending[:settings['fundamental_profile_budget']]:
-        raw,error=finnhub('/stock/metric',symbol=s,metric='all')
+        raw,error=yahoo_info(s)
+        if not error and not raw.get('trailingPE') and not raw.get('profitMargins'): error='NO_METRICS'
         if error:
             print(f'{s}: unavailable ({error})')
             # Avoid a failed provider request permanently starving later symbols.

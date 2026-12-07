@@ -5,14 +5,16 @@ import json
 import math
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
 from collections import Counter
 import pandas as pd
 
+from .india import BENCHMARK, IST, SETTINGS
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data'
-NY = ZoneInfo('America/New_York')
+NY = IST  # Backward-compatible alias.
 LIMIT = 10
+INR = SETTINGS['inr_thresholds']
 
 
 def num(x):
@@ -111,8 +113,8 @@ def long_term(f, latest, industry, company=None):
         evidence.append(f'Trailing P/E {pe:.2f}; not assessed against peers')
     debt = metric(f, 'total_debt_to_equity')
     liquidity = metric(f, 'current_ratio')
-    fcf = num(((f.get('sec_financials') or {}).get('annual_free_cash_flow_estimate') or {}).get('value_usd'))
-    utility = any(w in industry.lower() for w in ['utility','utilities','electric','power generation'])
+    fcf = num(((f.get('financials') or {}).get('annual_free_cash_flow_estimate') or {}).get('value'))
+    utility = any(w in industry.lower() for w in ['utility','utilities','electric','power'])
     if fcf is not None and fcf < 0:
         score -= 10 if utility else 20
         cautions.append('Negative annual free cash flow; assess investment capex and financing')
@@ -122,7 +124,8 @@ def long_term(f, latest, industry, company=None):
     if liquidity is not None and liquidity < 1 and not utility:
         score -= 5
         cautions.append('Current ratio below 1; assess liquidity')
-    if pe is not None and pe > 45:
+    # Indian large/mid caps trade at structurally higher multiples than US peers.
+    if pe is not None and pe > 60:
         score -= 10
         cautions.append('High trailing P/E; verify growth and peer valuation')
     headlines = [str(x.get('headline','')).lower() for x in ((company or {}).get('news') or {}).get('articles', [])]
@@ -132,7 +135,7 @@ def long_term(f, latest, industry, company=None):
         score -= 15
     cautions.append('Sector-specific financial health and valuation not assessed')
     # Banks, insurers, REITs etc need sector-specific frameworks.
-    special = any(word in industry.lower() for word in ['bank','insurance','reit','real estate','financial','capital market','asset management','mortgage','investment trust','diversified financial'])
+    special = any(word in industry.lower() for word in ['bank','insurance','reit','invit','real estate','realty','financial','finance','nbfc','capital market','asset management','housing finance','investment'])
     if special:
         cautions.append('Sector requires specialized quality assessment')
     adequate = (not special and sum(v is not None for v in m.values()) >= 4 and m['net_margin_ttm_pct'] is not None and m['net_margin_ttm_pct'] > 0)
@@ -152,12 +155,13 @@ def current_swing(p, latest, intraday):
     v = num(q.get('volume_last_hour_vs_previous_hour'))
     rs = num(q.get('rs_60m_pp'))
     # Provisional research gates, not optimized trading thresholds. A one-bar bounce is insufficient.
-    liquid30=(num(q.get('dollar_volume_30m_estimate')) or 0)>=100000
-    liquid60=(num(q.get('dollar_volume_60m_estimate')) or 0)>=250000
+    # Turnover estimates are INR (bar close x volume).
+    liquid30=(num(q.get('dollar_volume_30m_estimate')) or 0)>=INR['turnover_30m']
+    liquid60=(num(q.get('dollar_volume_60m_estimate')) or 0)>=INR['turnover_60m']
     sustained=(m30 is not None and m30>=.4 and liquid30 and m60 is not None and m60>=.4 and liquid60)
     support=setup or (rs is not None and rs>=.25) or (v is not None and v>=1.5)
     confirmed=sustained and support
-    if not sustained: penalties.append('Insufficient sustained recent momentum or dollar volume')
+    if not sustained: penalties.append('Insufficient sustained recent momentum or turnover')
     if not support: penalties.append('No supporting setup, relative strength or volume signal')
     if m15 is not None and m15<=-.75 or m60 is not None and m60<=-.75:
         confirmed=False; penalties.append('Recent momentum weakening')
@@ -166,13 +170,10 @@ def current_swing(p, latest, intraday):
         evidence.append('Recent same-feed bullish momentum'); score+=25
         if m60 is not None and m60>=.5: score+=8
         if m30 is not None and m30>=.3: score+=5
-        if rs is not None and rs>=.25: score+=8; evidence.append('Recent relative strength vs SPY')
+        if rs is not None and rs>=.25: score+=8; evidence.append('Recent relative strength vs NIFTY 50')
         if v is not None and v>=1.5: score+=10; evidence.append('Volume acceleration vs previous hour')
     px = num(q.get('latest_price')); ma = num(latest.get('sma_20')); resistance = num(latest.get('prior_high_20'))
-    close=num(p.get('close'))
     observed_at=ts(q.get('latest_bar_end'))
-    if px and close and observed_at is not None and observed_at.tz_convert(NY).date().isoformat()==p.get('date') and q.get('latest_session')=='AFTER_HOURS' and px/close-1<=-.03:
-        blockers.append('After-hours price materially below regular close; investigate reversal')
     if px and ma and px/ma>=1.15: blockers.append('Current price extended above historical SMA20')
     if px and resistance and px/resistance>1.08: penalties.append('Extended above prior 20-day high'); score-=10
     snap=intraday.get('last_snapshot') or {}
@@ -182,7 +183,7 @@ def current_swing(p, latest, intraday):
     events = intraday_events(intraday)[1]
     if any((e.get('change_pct') or 0)>=10 for e in events): blockers.append('Already surged at least 10% in observed window; avoid chasing')
     if any(e.get('change_pct',0)>=5 for e in events): score-=12; penalties.append('Already surged in 24-hour window')
-    if q.get('feed')=='iex': penalties.append('IEX limited venue; verify consolidated price and volume')
+    if q.get('feed')=='yahoo': penalties.append('Unofficial possibly delayed Yahoo bars; verify on NSE before entry')
     return round(max(0,min(100,score)),2), setup or confirmed, evidence, penalties, blockers
 
 
@@ -200,14 +201,14 @@ def intraday_events(row):
             threshold=thresholds.get(kind,5.0)
             dollar_key=('dollar_volume_'+kind.removeprefix('MOMENTUM_').lower()+'_estimate' if kind.startswith('MOMENTUM_') else 'peak_segment_dollar_volume_estimate' if kind=='SESSION_SEGMENT_PEAK' else 'window_dollar_volume_estimate')
             liquidity=num(q.get(dollar_key)) or 0
-            # IEX is corroboration or explicitly limited evidence; dollar-volume floor applies per feed.
-            if change is not None and change>=threshold and t and liquidity>=100000:
-                qualified.append({'type':kind,'timestamp':t,'session':session,'feed':feed,'change_pct':change,'recency':'IN_24H_WINDOW','points':min(65,15+change*4)*(0.7 if feed=='iex' else 1)})
+            # INR turnover floor so thin moves in small stocks do not qualify.
+            if change is not None and change>=threshold and t and liquidity>=INR['turnover_30m']:
+                qualified.append({'type':kind,'timestamp':t,'session':session,'feed':feed,'change_pct':change,'recency':'IN_24H_WINDOW','points':min(65,15+change*4)})
         if qualified: events.append(max(qualified,key=lambda e:e['points']))
         v=num(q.get('volume_last_hour_vs_previous_hour')); m=num(q.get('momentum_60m_pct'))
         # Hour-over-hour acceleration is not a historical RVOL measure. Ignore routine close-hour spikes alone.
-        if feed=='sip' and v is not None and v>=3 and m is not None and m>=1 and (num(q.get('dollar_volume_60m_estimate')) or 0)>=250000:
-            events.append({'type':'VOLUME_ACCELERATION','timestamp':q['latest_bar_end'],'session':q.get('latest_session'),'feed':feed,'relative_volume':v,'recency':'IN_24H_WINDOW','points':min(25,8+4*v)*(0.7 if feed=='iex' else 1)})
+        if v is not None and v>=3 and m is not None and m>=1 and (num(q.get('dollar_volume_60m_estimate')) or 0)>=INR['volume_acceleration_60m']:
+            events.append({'type':'VOLUME_ACCELERATION','timestamp':q['latest_bar_end'],'session':q.get('latest_session'),'feed':feed,'relative_volume':v,'recency':'IN_24H_WINDOW','points':min(25,8+4*v)})
     # An overnight snapshot may capture a gap relative to the previous regular close,
     # but is not a pure overnight return. The upstream file filters timestamps.
     for q in row.get('window_overnight_snapshots',[]):
@@ -221,16 +222,11 @@ def intraday_events(row):
 def anomaly(p, a, o, scan_time, market_date, intraday=None, start=None, end=None):
     base, events = intraday_events(intraday or {})
     if o.get('status') == 'COMPLETED' and start is not None and end is not None:
-        cutoff=ts(o.get('_cutoff'))
-        def in_window(x,k):
-            t=ts(x.get(k)); return t is not None and cutoff is not None and start<=t<=min(end,cutoff)
-        large=[x for x in o.get('large_transactions',[]) if in_window(x,'timestamp')]
-        clusters=[x for x in o.get('transaction_clusters',[]) if in_window(x,'first_trade') and in_window(x,'last_trade')]
-        prints=[(num(x.get('premium')) or 0,x.get('timestamp'),'PRINT') for x in large]
-        grouped=[(num(x.get('combined_premium')) or 0,x.get('last_trade'),'CLUSTER') for x in clusters]
-        peak,event_time,kind=max(prints+grouped+[(0,None,None)],key=lambda x:x[0])
-        if peak>=100000:
-            events.append({'type':'LARGE_SAMPLED_OPTIONS_ACTIVITY','largest_observed_premium':peak,'timestamp':event_time,'premium_kind':kind,'recency':'IN_24H_WINDOW','points':10 if peak<500000 else 20,'direction':'UNKNOWN','note':'Gross value, not net inflow or bullish intent'})
+        # India: end-of-day F&O bhavcopy. Timestamp = session close; only counts inside the window.
+        stamp=ts(o.get('_cutoff'))
+        turnover=num(o.get('unusual_turnover_inr')) or 0
+        if stamp is not None and start<=stamp<=end and o.get('unusual_volume_count') and turnover>=INR['options_turnover_unusual']:
+            events.append({'type':'UNUSUAL_FNO_VOLUME','largest_observed_premium':turnover,'timestamp':stamp.isoformat(),'premium_kind':'EOD_CONTRACT_TURNOVER','recency':'IN_24H_WINDOW','points':10 if turnover<5*INR['options_turnover_unusual'] else 20,'direction':'UNKNOWN','contracts':o.get('unusual_volume_count'),'note':'Gross option turnover in contracts trading far above their recent average; not net inflow or bullish intent'})
             base+=events[-1]['points']
     return round(min(100,base),2),events
 
@@ -245,7 +241,7 @@ def run_ranking_engine():
     fundamentals = read('fundamental_intelligence.json')
     market_date = quality['latest_completed_session']
     ready_symbols = set(quality['ready_symbols']) - set(quality.get('stale_symbols', [])) - set(quality.get('missing_symbols', [])) - set(quality.get('insufficient_history', []))
-    if 'SPY' not in ready_symbols:
+    if BENCHMARK not in ready_symbols:
         raise RuntimeError('Historical benchmark not eligible for analysis')
     for name,obj,key in [('patterns',patterns.get('summary',{}),'market_session'),('options',options,'completed_market_session'),('company',company,'completed_market_session'),('fundamentals',fundamentals,'completed_market_session')]:
         if obj.get(key) != market_date:
@@ -269,7 +265,7 @@ def run_ranking_engine():
     all_rows = []
     for p in patterns['stocks']:
         s = p['symbol']
-        if s == 'SPY' or s not in ready_symbols or s not in u:
+        if s == BENCHMARK or s not in ready_symbols or s not in u:
             continue
         l = latest_lookup.get(s,{})
         if p.get('date') != market_date or str(l.get('date')) != market_date:
@@ -301,7 +297,7 @@ def run_ranking_engine():
         elif setup and sw >= 25:
             queues['watchlist'].append(row)
         # A small standalone options print or routine volume change alone does not qualify.
-        if an>=30 or any(e.get('type')=='LARGE_SAMPLED_OPTIONS_ACTIVITY' and e.get('largest_observed_premium',0)>=500000 for e in ae):
+        if an>=30 or any(e.get('type')=='UNUSUAL_FNO_VOLUME' and e.get('points',0)>=20 for e in ae):
             queues['unusual_activity'].append(row)
         if adequate and lt >= 45 and verified in ('SOURCE_AGREEMENT','UNAVAILABLE','PENDING_CURRENT_SESSION') and prior_check.get('status')!='PRICE_MISMATCH':
             queues['long_term'].append(row)
@@ -309,11 +305,11 @@ def run_ranking_engine():
         queues[key].sort(key=lambda r:(-r[score],r['symbol']))
     inst_path=DATA/'institutional_intelligence.json'
     inst=read('institutional_intelligence.json') if inst_path.exists() else {}
-    coverage = {'universe_count':len(u),'ranked_count':len(all_rows),'enriched_count':len(f),'price_verified_count':sum(r['price_verification']=='SOURCE_AGREEMENT' for r in all_rows),'additional_universe_complete':universe.get('additional_coverage_complete'), 'pending_universe_profiles':universe.get('pending_profile_checks'), 'anomaly_scan_at':str(scan_time), 'window_start':rolling['window_start'], 'window_end':rolling['window_end'], 'intraday_coverage':rolling['coverage'], 'recent_bar_count':sum(bool(r.get('primary')) for r in rolling['stocks'] if r['symbol']!='SPY'),'last_observed_count':sum(bool(r.get('last_observed')) for r in rolling['stocks'] if r['symbol']!='SPY'),'previous_close_verified_count':sum((x.get('price_verification') or {}).get('previous_close_check',{}).get('status')=='SOURCE_AGREEMENT' for x in c.values()),'current_daily_pending_count':sum(r['price_verification']=='PENDING_CURRENT_SESSION' for r in all_rows),'options_cutoff':options.get('historical_data_cutoff'),'institutional_13f_status':inst.get('status','NOT_RUN')}
+    coverage = {'universe_count':len(u),'ranked_count':len(all_rows),'enriched_count':len(f),'price_verified_count':sum(r['price_verification']=='SOURCE_AGREEMENT' for r in all_rows),'additional_universe_complete':universe.get('additional_coverage_complete'), 'pending_universe_profiles':universe.get('pending_profile_checks'), 'anomaly_scan_at':str(scan_time), 'window_start':rolling['window_start'], 'window_end':rolling['window_end'], 'intraday_coverage':rolling['coverage'], 'recent_bar_count':sum(bool(r.get('primary')) for r in rolling['stocks'] if r['symbol']!=BENCHMARK),'last_observed_count':sum(bool(r.get('last_observed')) for r in rolling['stocks'] if r['symbol']!=BENCHMARK),'previous_close_verified_count':sum((x.get('price_verification') or {}).get('previous_close_check',{}).get('status')=='SOURCE_AGREEMENT' for x in c.values()),'current_daily_pending_count':sum(r['price_verification']=='PENDING_CURRENT_SESSION' for r in all_rows),'options_cutoff':options.get('historical_data_cutoff'),'institutional_deals_status':inst.get('status','NOT_RUN')}
     coverage['market_data_ready_count'] = len(ready_symbols)
     coverage['market_data_excluded_symbols'] = quality.get('excluded_symbols', sorted(set(u) - ready_symbols))
     coverage['market_data_ready_coverage_pct'] = quality.get('ready_coverage_pct')
-    output = {'generated_at':datetime.now(timezone.utc).isoformat(),'market_session':market_date,'coverage':coverage,'queue_counts':{k:len(v) for k,v in queues.items()},'rankings':{k:v[:LIMIT] for k,v in queues.items()},'all_stocks':all_rows,'notes':['Scores are untested research priorities, not probabilities or recommendations.','Long-term screening covers enriched shortlist only; valuation and sector-specific risk need research.','Overnight/intraday observations are not independently price verified. Options are sampled and direction unknown.','Watchlist includes candidates without enriched evidence and blocked swing candidates.','No current entry, target, or stop is calculated. Verify fresh quotes before decisions.','Unusual activity is limited to the anchored 24h window, and historical indicators are context. Missing fresh bars block swing qualification.']}
+    output = {'generated_at':datetime.now(timezone.utc).isoformat(),'market_session':market_date,'coverage':coverage,'queue_counts':{k:len(v) for k,v in queues.items()},'rankings':{k:v[:LIMIT] for k,v in queues.items()},'all_stocks':all_rows,'notes':['Scores are untested research priorities, not probabilities or recommendations.','Long-term screening covers enriched shortlist only; valuation and sector-specific risk need research.','Intraday observations (Yahoo, possibly delayed) are not independently price verified. F&O data are end-of-day and direction unknown.','Watchlist includes candidates without enriched evidence and blocked swing candidates.','No current entry, target, or stop is calculated. Verify fresh quotes before decisions.','Unusual activity is limited to the anchored 24h window, and historical indicators are context. Missing fresh bars block swing qualification.']}
     path = DATA/'rankings.json'; tmp=path.with_suffix('.tmp'); tmp.write_text(json.dumps(output,indent=2,allow_nan=False),encoding='utf-8'); tmp.replace(path)
     pd.DataFrame([{k:v for k,v in r.items() if not isinstance(v,list)} for r in all_rows]).to_csv(DATA/'rankings.csv',index=False)
     print('='*65+'\nSTOCK INTELLIGENCE - RANKING SUMMARY\n'+'='*65)

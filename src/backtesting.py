@@ -3,9 +3,10 @@ import json
 from pathlib import Path
 from datetime import datetime,timezone
 import pandas as pd
+from .india import BENCHMARK
 ROOT=Path(__file__).resolve().parents[1]; DATA=ROOT/'data'
 def run():
-    cfg=json.loads((ROOT/'config/settings.json').read_text())['backtesting']; horizons=cfg['horizons']; df=pd.read_csv(DATA/'technical_history.csv.gz',usecols=['symbol','date','open','close','sma_20','sma_50','sma_200','relative_volume_20','prior_high_20','rsi_14']); by={s:g.sort_values('date').set_index('date') for s,g in df.groupby('symbol')}; spy=by['SPY']; dates=list(spy.index); symbols=sorted(s for s in by if s!='SPY'); # deterministic spread across alphabet, not performance selected
+    cfg=json.loads((ROOT/'config/settings.json').read_text())['backtesting']; horizons=cfg['horizons']; df=pd.read_csv(DATA/'technical_history.csv.gz',usecols=['symbol','date','open','close','sma_20','sma_50','sma_200','relative_volume_20','prior_high_20','rsi_14']); by={s:g.sort_values('date').set_index('date') for s,g in df.groupby('symbol')}; spy=by[BENCHMARK]; dates=list(spy.index); symbols=sorted(s for s in by if s!=BENCHMARK); # deterministic spread across alphabet, not performance selected
     if len(symbols)>cfg['maximum_symbols']:
         symbols=[symbols[int(i*len(symbols)/cfg['maximum_symbols'])] for i in range(cfg['maximum_symbols'])]
     rows=[]
